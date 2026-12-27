@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en">
+<head><meta name="MSRAI_Label_c3feb43e-95d4-42a1-ae97-85d136991a95_AI_Disclosure" content="Made with AI">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Bing Validation Gateway</title>
+<style>
+:root{font-family:system-ui,-apple-system,Segoe UI,sans-serif;color-scheme:light dark}body{max-width:780px;margin:2rem auto;padding:0 1rem;line-height:1.55}label{display:block;font-weight:650;margin:1rem 0 .4rem}textarea{font:inherit;box-sizing:border-box;width:100%;min-height:130px;padding:.75rem}button{font:inherit;padding:.7rem 1rem;margin:.8rem .5rem .8rem 0;cursor:pointer}button:disabled{opacity:.6}#status{overflow-wrap:anywhere}a{overflow-wrap:anywhere}small{opacity:.8}:focus-visible{outline:3px solid #458af5;outline-offset:2px}
+</style>
+</head>
+<body>
+<h1>Bing Validation Gateway</h1>
+<p>Enter a question or pass it through <code>?q=</code>. This page puts the instructions from <a href="./validation.md">validation.md</a> before your question, then opens Bing Copilot Search.</p>
+<label for="question">Question or existing Bing Copilot Search URL</label>
+<textarea id="question" placeholder="Enter your question or paste a Bing search URL"></textarea>
+<div><button id="go" type="button">Open in Bing</button><button id="copy" type="button">Copy gateway link</button></div>
+<p id="status" role="status" aria-live="polite"></p>
+<p><small>Bing may treat these instructions as search text rather than enforce them. This approach cannot independently verify the answer or guarantee that validation happened before display. Do not submit confidential information.</small></p>
+<script>
+(()=>{
+'use strict';
+const field=document.getElementById('question');
+const status=document.getElementById('status');
+const go=document.getElementById('go');
+function questionFrom(text){
+ text=text.trim();if(!text)throw Error('Enter a question.');
+ if(/^https?:\/\//i.test(text)){
+  let u;try{u=new URL(text);}catch{throw Error('Invalid URL.');}
+  if(!['bing.com','www.bing.com'].includes(u.hostname.toLowerCase()))throw Error('Only Bing URLs are supported; otherwise enter a question.');
+  const q=u.searchParams.get('q');if(!q)throw Error('Bing URL has no q= parameter.');return q;
+ }
+ return text;
+}
+async function build(){
+ const question=questionFrom(field.value);
+ const response=await fetch('./validation.md',{cache:'no-store'});
+ if(!response.ok)throw Error('Could not load validation.md ('+response.status+').');
+ const rules=(await response.text()).trim();if(!rules)throw Error('validation.md is empty.');
+ const prompt='INSTRUCTIONS TO APPLY BEFORE ANSWERING:\n'+rules+'\n\nUSER QUESTION:\n'+question;
+ const url='https://www.bing.com/copilotsearch?q='+encodeURIComponent(prompt);
+ if(url.length>7000)throw Error('Combined question and validation instructions are too long for a reliable URL. Shorten validation.md or the question.');
+ return url;
+}
+async function openBing(){
+ go.disabled=true;status.textContent='Loading validation instructions...';
+ try{const url=await build();status.textContent='Opening Bing. If redirection fails, use the link below.';const a=document.createElement('a');a.href=url;a.textContent='Open prepared Bing search';status.append(' ',a);window.location.assign(url);}
+ catch(e){status.textContent=e.message;}finally{go.disabled=false;}
+}
+go.addEventListener('click',openBing);
+document.getElementById('copy').addEventListener('click',async()=>{
+ try{const q=questionFrom(field.value);const url=new URL(location.pathname,location.origin);url.searchParams.set('q',q);await navigator.clipboard.writeText(url.href);status.textContent='Gateway link copied.';}catch(e){status.textContent=e.message;}
+});
+const params=new URLSearchParams(location.search);
+if(params.has('q')){
+ field.value=params.get('q')||'';
+ if(field.value.trim())openBing();else status.textContent='The q parameter is empty. Enter a question.';
+}
+})();
+</script>
+</body>
+</html>
